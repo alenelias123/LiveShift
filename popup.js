@@ -12,6 +12,14 @@ function updateShiftLabel() {
 }
 updateShiftLabel();
 
+send({ type: "GET_AUDIO_STATUS" }).then(status => {
+  if (status?.active) {
+    setActive(true);
+    if (status.key) keyLabel.textContent = status.key;
+    else { keyLabel.textContent = "Listening…"; hint.textContent = "Finding a stable key from live audio."; }
+  }
+});
+
 toggle.addEventListener("click", async () => {
   errorLabel.textContent = "";
   if (active) {

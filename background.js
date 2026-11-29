@@ -1,4 +1,5 @@
 const OFFSCREEN_URL = "offscreen.html";
+let captureQueue = Promise.resolve();
 
 async function ensureOffscreen() {
   const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)] });
@@ -6,24 +7,39 @@ async function ensureOffscreen() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  (async () => {
+  const operation = async () => {
     if (message.type === "START_CAPTURE") {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       if (!tab?.id) throw new Error("No active tab was found.");
       await ensureOffscreen();
+      // Release our previous stream before asking Chrome for a new stream ID.
+      // Chrome rejects getMediaStreamId while this tab still has an active capture.
+      await chrome.runtime.sendMessage({ target: "offscreen", type: "STOP_AUDIO" });
+      await waitForCaptureToStop(tab.id);
       const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
       const result = await chrome.runtime.sendMessage({ target: "offscreen", type: "START_AUDIO", streamId, shift: message.shift ?? 0 });
-      respond(result);
+      if (result?.error) throw new Error(result.error);
+      return result;
     } else if (message.type === "STOP_CAPTURE") {
-      const result = await chrome.runtime.sendMessage({ target: "offscreen", type: "STOP_AUDIO" });
-      respond(result);
+      return await chrome.runtime.sendMessage({ target: "offscreen", type: "STOP_AUDIO" });
     } else if (message.type === "SET_SHIFT") {
-      const result = await chrome.runtime.sendMessage({ target: "offscreen", type: "SET_SHIFT", shift: message.shift });
-      respond(result);
+      return await chrome.runtime.sendMessage({ target: "offscreen", type: "SET_SHIFT", shift: message.shift });
     } else if (message.type === "GET_AUDIO_STATUS") {
-      const result = await chrome.runtime.sendMessage({ target: "offscreen", type: "GET_AUDIO_STATUS" });
-      respond(result);
+      return await chrome.runtime.sendMessage({ target: "offscreen", type: "GET_AUDIO_STATUS" });
     }
-  })().catch(error => respond({ error: error.message }));
+    return { ok: true };
+  };
+  const queuedOperation = captureQueue.then(operation, operation);
+  captureQueue = queuedOperation.catch(() => {});
+  queuedOperation.then(respond, error => respond({ error: error.message }));
   return true;
 });
+
+async function waitForCaptureToStop(tabId) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const captures = await chrome.tabCapture.getCapturedTabs();
+    if (!captures.some(capture => capture.tabId === tabId && capture.status !== "stopped" && capture.status !== "error")) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error("This tab still has an active audio capture. Stop the other capture, or reload the extension and try again.");
+}

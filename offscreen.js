@@ -7,7 +7,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target !== "offscreen") return;
   (async () => {
     if (message.type === "START_AUDIO") await startAudio(message.streamId, message.shift);
-    if (message.type === "STOP_AUDIO") stopAudio();
+    if (message.type === "STOP_AUDIO") await stopAudio();
     if (message.type === "SET_SHIFT" && processor) processor.port.postMessage({ type: "shift", semitones: message.shift });
     if (message.type === "GET_AUDIO_STATUS") return { active: Boolean(stream?.active), key: latestKey };
     return { ok: true };
@@ -16,7 +16,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 });
 
 async function startAudio(streamId, shift) {
-  stopAudio();
+  await stopAudio();
   stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } }, video: false });
   context = new AudioContext({ latencyHint: "interactive" });
   await context.audioWorklet.addModule("audio-processor.js");
@@ -33,10 +33,14 @@ async function startAudio(streamId, shift) {
   await context.resume();
 }
 
-function stopAudio() {
+async function stopAudio() {
   if (stream) stream.getTracks().forEach(track => track.stop());
   stream = null;
   if (processor) { processor.disconnect(); processor = null; }
-  if (context) { context.close(); context = null; }
+  if (context) {
+    const previousContext = context;
+    context = null;
+    await previousContext.close().catch(() => {});
+  }
   latestKey = null;
 }
