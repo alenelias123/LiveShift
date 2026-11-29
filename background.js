@@ -9,6 +9,13 @@ async function ensureOffscreen() {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const operation = async () => {
     if (message.type === "START_CAPTURE") {
+      if (!chrome.tabCapture?.getMediaStreamId || !chrome.offscreen) {
+        const url = new URL(chrome.runtime.getURL("popup.html"));
+        url.searchParams.set("capture", "display");
+        url.searchParams.set("shift", String(message.shift ?? 0));
+        await chrome.tabs.create({ url: url.href });
+        return { ok: true, capturePage: true };
+      }
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       if (!tab?.id) throw new Error("No active tab was found.");
       await ensureOffscreen();
@@ -21,10 +28,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (result?.error) throw new Error(result.error);
       return result;
     } else if (message.type === "STOP_CAPTURE") {
+      if (!chrome.offscreen) return { ok: true };
       return await chrome.runtime.sendMessage({ target: "offscreen", type: "STOP_AUDIO" });
     } else if (message.type === "SET_SHIFT") {
+      if (!chrome.offscreen) return { ok: true };
       return await chrome.runtime.sendMessage({ target: "offscreen", type: "SET_SHIFT", shift: message.shift });
     } else if (message.type === "GET_AUDIO_STATUS") {
+      if (!chrome.offscreen) return { active: false };
       return await chrome.runtime.sendMessage({ target: "offscreen", type: "GET_AUDIO_STATUS" });
     }
     return { ok: true };

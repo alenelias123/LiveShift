@@ -35,6 +35,11 @@ class LiveKeyShift extends AudioWorkletProcessor {
     this.phase = 0;
     this.samples = new Float32Array(0);
     this.analyzeEvery = Math.floor(sampleRate * 2.5);
+    this.chromaHistory = [];
+    this.chordHistory = [];
+    this.currentKey = null;
+    this.pendingKey = null;
+    this.pendingKeyCount = 0;
     this.port.onmessage = ({ data }) => { if (data.type === "shift") this.semitones = Math.max(-12, Math.min(12, Number(data.semitones) || 0)); };
   }
 
@@ -90,7 +95,37 @@ class LiveKeyShift extends AudioWorkletProcessor {
     if (combined.length >= this.analyzeEvery) {
       const segment = combined.slice(-Math.min(combined.length, Math.floor(sampleRate * 4)));
       const analysis = estimateKey(segment, sampleRate);
-      if (analysis) this.port.postMessage({ type: "key", ...analysis });
+      if (analysis) {
+        this.chromaHistory.push(analysis.chroma);
+        if (this.chromaHistory.length > 6) this.chromaHistory.shift();
+        this.chordHistory.push(analysis.chord);
+        if (this.chordHistory.length > 8) this.chordHistory.shift();
+
+        const candidate = inferKey(this.chromaHistory, this.chordHistory);
+        if (!this.currentKey) {
+          this.currentKey = candidate;
+        } else if (candidate.key === this.currentKey.key) {
+          this.pendingKey = null;
+          this.pendingKeyCount = 0;
+        } else if (candidate.key === this.pendingKey) {
+          this.pendingKeyCount++;
+          if (this.pendingKeyCount >= 3) {
+            this.currentKey = candidate;
+            this.pendingKey = null;
+            this.pendingKeyCount = 0;
+          }
+        } else {
+          this.pendingKey = candidate.key;
+          this.pendingKeyCount = 1;
+        }
+
+        this.port.postMessage({
+          type: "key",
+          key: this.currentKey.key,
+          root: this.currentKey.root,
+          chord: analysis.chord
+        });
+      }
       this.samples = combined.slice(-Math.floor(sampleRate * 2));
     } else this.samples = combined;
   }
@@ -133,20 +168,72 @@ function estimateKey(samples, rate) {
   if (!frames) return null;
   const mean = chroma.reduce((a, b) => a + b, 0) / 12;
   const centered = chroma.map(value => value - mean);
+  const chord = estimateChord(chroma, bassChroma);
+  return {
+    chord,
+    chroma: Array.from(chroma)
+  };
+}
+
+function inferKey(chromaHistory, chordHistory) {
+  const combined = new Float64Array(12);
+  let chromaWeight = 0;
+  for (let age = 0; age < chromaHistory.length; age++) {
+    const history = chromaHistory[chromaHistory.length - 1 - age];
+    const weight = 0.78 ** age;
+    const sum = history.reduce((total, value) => total + value, 0) || 1;
+    for (let pitch = 0; pitch < 12; pitch++) combined[pitch] += history[pitch] / sum * weight;
+    chromaWeight += weight;
+  }
+  if (chromaWeight) for (let pitch = 0; pitch < 12; pitch++) combined[pitch] /= chromaWeight;
+  const mean = combined.reduce((sum, value) => sum + value, 0) / 12;
+  const centered = combined.map(value => value - mean);
+  const chromaNorm = Math.sqrt(centered.reduce((sum, value) => sum + value * value, 0)) || 1;
   let best = { score: -Infinity, root: 0, minor: false };
   for (let root = 0; root < 12; root++) for (const minor of [false, true]) {
     const profile = minor ? MINOR : MAJOR;
-    let score = 0, norm = 0;
-    for (let i = 0; i < 12; i++) { score += centered[(i + root) % 12] * profile[i]; norm += profile[i] ** 2; }
-    score /= Math.sqrt(norm);
+    const profileMean = profile.reduce((sum, value) => sum + value, 0) / 12;
+    const centeredProfile = profile.map(value => value - profileMean);
+    const profileNorm = Math.sqrt(centeredProfile.reduce((sum, value) => sum + value * value, 0)) || 1;
+    let chromaScore = 0;
+    for (let i = 0; i < 12; i++) chromaScore += centered[(i + root) % 12] * centeredProfile[i];
+    chromaScore /= chromaNorm * profileNorm;
+
+    let chordScore = 0;
+    let totalWeight = 0;
+    for (let age = 0; age < chordHistory.length; age++) {
+      const chord = chordHistory[chordHistory.length - 1 - age];
+      const weight = 0.8 ** age;
+      chordScore += chordCompatibility(root, minor, chord) * weight;
+      totalWeight += weight;
+    }
+    if (totalWeight) chordScore /= totalWeight;
+    const score = chordHistory.length ? chromaScore * 0.6 + chordScore * 0.4 : chromaScore;
     if (score > best.score) best = { score, root, minor };
   }
-  const chord = estimateChord(chroma, bassChroma);
-  return {
-    key: `${PITCHES[best.root]} ${best.minor ? "minor" : "major"}`,
-    root: best.root,
-    chord
-  };
+  return { root: best.root, key: `${PITCHES[best.root]} ${best.minor ? "minor" : "major"}` };
+}
+
+function chordCompatibility(keyRoot, minor, chord) {
+  const degree = (chord.root - keyRoot + 12) % 12;
+  const expected = minor
+    ? { 0: "minor", 2: "diminished", 3: "major", 5: "minor", 7: "minor", 8: "major", 10: "major" }
+    : { 0: "major", 2: "minor", 4: "minor", 5: "major", 7: "major", 9: "minor", 11: "diminished" };
+  const expectedQuality = expected[degree];
+  const quality = chord.quality;
+  const triadQuality = quality.includes("diminished") || quality.includes("half-diminished")
+    ? "diminished"
+    : quality.includes("minor")
+      ? "minor"
+      : ["major", "dominant", "sixth", "add9", "power", "sus"].some(name => quality.includes(name))
+        ? "major"
+        : null;
+  if (!expectedQuality) return -0.7;
+  if (!triadQuality) return 0.45;
+  if (triadQuality === expectedQuality) return 1;
+  // The major V chord is common in minor keys even though natural minor has v.
+  if (minor && degree === 7 && triadQuality === "major") return 0.8;
+  return 0.15;
 }
 
 function estimateChord(chroma, bassChroma = new Float64Array(12)) {
