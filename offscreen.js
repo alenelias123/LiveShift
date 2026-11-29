@@ -1,7 +1,7 @@
 let context;
 let stream;
 let processor;
-let latestKey = null;
+let latestAnalysis = null;
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target !== "offscreen") return;
@@ -9,7 +9,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "START_AUDIO") await startAudio(message.streamId, message.shift);
     if (message.type === "STOP_AUDIO") await stopAudio();
     if (message.type === "SET_SHIFT" && processor) processor.port.postMessage({ type: "shift", semitones: message.shift });
-    if (message.type === "GET_AUDIO_STATUS") return { active: Boolean(stream?.active), key: latestKey };
+    if (message.type === "GET_AUDIO_STATUS") return { active: Boolean(stream?.active), ...(latestAnalysis ?? {}) };
     return { ok: true };
   })().then(respond).catch(error => respond({ error: error.message }));
   return true;
@@ -24,8 +24,8 @@ async function startAudio(streamId, shift) {
   processor = new AudioWorkletNode(context, "live-key-shift", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
   processor.port.onmessage = event => {
     if (event.data.type === "key") {
-      latestKey = event.data.key;
-      chrome.runtime.sendMessage({ type: "KEY_UPDATE", key: latestKey }).catch(() => {});
+      latestAnalysis = { key: event.data.key, root: event.data.root, chord: event.data.chord };
+      chrome.runtime.sendMessage({ type: "KEY_UPDATE", ...latestAnalysis }).catch(() => {});
     }
   };
   processor.port.postMessage({ type: "shift", semitones: shift });
@@ -42,5 +42,5 @@ async function stopAudio() {
     context = null;
     await previousContext.close().catch(() => {});
   }
-  latestKey = null;
+  latestAnalysis = null;
 }

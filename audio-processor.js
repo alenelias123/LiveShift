@@ -66,8 +66,8 @@ class LiveKeyShift extends AudioWorkletProcessor {
     combined.set(frame, this.samples.length);
     if (combined.length >= this.analyzeEvery) {
       const segment = combined.slice(-Math.min(combined.length, Math.floor(sampleRate * 4)));
-      const key = estimateKey(segment, sampleRate);
-      if (key) this.port.postMessage({ type: "key", key });
+      const analysis = estimateKey(segment, sampleRate);
+      if (analysis) this.port.postMessage({ type: "key", ...analysis });
       this.samples = combined.slice(-Math.floor(sampleRate * 2));
     } else this.samples = combined;
   }
@@ -114,7 +114,32 @@ function estimateKey(samples, rate) {
     score /= Math.sqrt(norm);
     if (score > best.score) best = { score, root, minor };
   }
-  return `${PITCHES[best.root]} ${best.minor ? "minor" : "major"}`;
+  const chord = estimateChord(centered);
+  return {
+    key: `${PITCHES[best.root]} ${best.minor ? "minor" : "major"}`,
+    root: best.root,
+    chord
+  };
+}
+
+function estimateChord(chroma) {
+  const qualities = [
+    { name: "major", intervals: [0, 4, 7] },
+    { name: "minor", intervals: [0, 3, 7] },
+    { name: "diminished", intervals: [0, 3, 6] }
+  ];
+  let best = { score: -Infinity, root: 0, quality: "major" };
+  for (let root = 0; root < 12; root++) {
+    for (const quality of qualities) {
+      let score = 0;
+      for (let i = 0; i < 12; i++) {
+        const isChordTone = quality.intervals.includes((i - root + 12) % 12);
+        score += chroma[i] * (isChordTone ? 1 : -0.25);
+      }
+      if (score > best.score) best = { score, root, quality: quality.name };
+    }
+  }
+  return { root: best.root, quality: best.quality };
 }
 
 function fft(real, imag) {

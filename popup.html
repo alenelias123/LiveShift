@@ -9,6 +9,33 @@
     <label for="shift">Transpose <output id="shift-value">0 semitones</output></label>
     <input id="shift" type="range" min="-12" max="12" value="0" step="1">
     <div class="range-labels"><span>−12</span><span>0</span><span>+12</span></div>
+    <section class="target-section">
+      <div class="section-heading"><strong>Choose target key</strong><span>Click a note</span></div>
+      <div class="piano" role="group" aria-label="Target key piano">
+        <div class="white-keys">
+          <button class="white-key" data-pitch="0" aria-label="C">C</button>
+          <button class="white-key" data-pitch="2" aria-label="D">D</button>
+          <button class="white-key" data-pitch="4" aria-label="E">E</button>
+          <button class="white-key" data-pitch="5" aria-label="F">F</button>
+          <button class="white-key" data-pitch="7" aria-label="G">G</button>
+          <button class="white-key" data-pitch="9" aria-label="A">A</button>
+          <button class="white-key" data-pitch="11" aria-label="B">B</button>
+        </div>
+        <div class="black-keys">
+          <button class="black-key" data-pitch="1" style="--key-position: 0" aria-label="C sharp">C♯</button>
+          <button class="black-key" data-pitch="3" style="--key-position: 1" aria-label="D sharp">D♯</button>
+          <button class="black-key" data-pitch="6" style="--key-position: 3" aria-label="F sharp">F♯</button>
+          <button class="black-key" data-pitch="8" style="--key-position: 4" aria-label="G sharp">G♯</button>
+          <button class="black-key" data-pitch="10" style="--key-position: 5" aria-label="A sharp">A♯</button>
+        </div>
+      </div>
+      <p id="target-hint" class="target-hint">Start listening to detect a root key.</p>
+    </section>
+    <section class="chord-card" aria-live="polite">
+      <strong>Chords</strong>
+      <div><span>Detected</span><b id="detected-chord">—</b></div>
+      <div><span>After transposing</span><b id="shifted-chord">—</b></div>
+    </section>
     <button id="toggle">Start listening</button>
     <p id="error" role="status"></p>
     <p class="note">Audio plays through this device. Keep this popup open while you set the shift.</p>

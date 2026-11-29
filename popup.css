@@ -11,6 +11,25 @@ label { display: flex; justify-content: space-between; margin: 20px 0 8px; font-
 output { color: #c5b7ff; font-weight: 500; }
 input { width: 100%; accent-color: #9d82ff; }
 .range-labels { display: flex; justify-content: space-between; font-size: 11px; color: #85899b; }
+.target-section { margin-top: 18px; }
+.section-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; }
+.section-heading span, .target-hint { color: #9296a8; font-size: 11px; }
+.piano { position: relative; height: 104px; user-select: none; }
+.white-keys { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; }
+.white-key { position: relative; z-index: 1; width: auto; height: 100%; margin: 0; padding: 0 0 8px; border: 1px solid #777b8a; border-radius: 0 0 5px 5px; background: #f3f1fa; color: #292a34; font-weight: 600; vertical-align: bottom; cursor: pointer; }
+.white-key:hover { background: #e4ddff; }
+.black-keys { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.black-key { position: absolute; top: 0; left: calc((var(--key-position) + 1) * 14.2857% - 11px); width: 22px; height: 64px; margin: 0; padding: 0; border: 1px solid #08090e; border-radius: 0 0 4px 4px; background: #20222e; color: #e7e4f0; font-size: 9px; cursor: pointer; pointer-events: auto; }
+.black-key:hover { background: #51427f; }
+.white-key.current-root, .black-key.current-root { box-shadow: inset 0 -4px #59d4b0; }
+.white-key.selected-target { background: #cfc2ff; }
+.black-key.selected-target { background: #8b72de; color: white; }
+.target-hint { min-height: 16px; margin: 6px 0 0; }
+.chord-card { margin-top: 15px; padding: 12px; border: 1px solid #2e3244; border-radius: 10px; background: #191c28; }
+.chord-card > strong { display: block; margin-bottom: 7px; }
+.chord-card div { display: flex; justify-content: space-between; padding-top: 4px; font-size: 12px; }
+.chord-card span { color: #a5a8b7; }
+.chord-card b { font-weight: 600; }
 button { width: 100%; border: 0; border-radius: 9px; background: #9c7bff; color: #11101a; font-size: 14px; font-weight: 700; padding: 11px; margin-top: 18px; cursor: pointer; }
 button.active { background: #ff8791; }
 #error { color: #ff9aa3; min-height: 18px; font-size: 12px; }
