@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live Key Shift</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <main>
+    <h1>Live Key Shift</h1>
+    <p class="sub">Detect a tab's key and transpose its audio.</p>
+    <section class="key-card"><span>Detected key</span><strong id="key">Waiting for audio</strong><small id="hint">Analysis usually takes a few seconds.</small></section>
+    <label for="shift">Transpose <output id="shift-value">0 semitones</output></label>
+    <input id="shift" type="range" min="-12" max="12" value="0" step="1">
+    <div class="range-labels"><span>−12</span><span>0</span><span>+12</span></div>
+    <button id="toggle">Start listening</button>
+    <p id="error" role="status"></p>
+    <p class="note">Audio plays through this device. Keep this popup open while you set the shift.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

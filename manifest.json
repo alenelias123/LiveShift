@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Live Key Shift",
+  "version": "0.1.0",
+  "description": "Detect the key of a tab's live audio and transpose it in real time.",
+  "permissions": ["activeTab", "tabCapture", "offscreen", "storage"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Live Key Shift" },
+  "web_accessible_resources": [{ "resources": ["audio-processor.js"], "matches": ["<all_urls>"] }]
+}
