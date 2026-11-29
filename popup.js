@@ -62,7 +62,29 @@ function renderChords() {
 }
 
 function chordName(chord) {
-  const suffix = { major: "", minor: "m", diminished: "dim" }[chord.quality] ?? "";
+  const suffix = {
+    major: "",
+    minor: "m",
+    diminished: "dim",
+    augmented: "aug",
+    sus2: "sus2",
+    sus4: "sus4",
+    power: "5",
+    sixth: "6",
+    "minor-sixth": "m6",
+    "dominant-seventh": "7",
+    "major-seventh": "maj7",
+    "minor-seventh": "m7",
+    "diminished-seventh": "dim7",
+    "half-diminished-seventh": "m7♭5",
+    "minor-major-seventh": "m(maj7)",
+    "seventh-flat-five": "7♭5",
+    "seventh-sharp-five": "7♯5",
+    add9: "add9",
+    "dominant-ninth": "9",
+    "major-ninth": "maj9",
+    "minor-ninth": "m9"
+  }[chord.quality] ?? "";
   return `${PITCHES[chord.root]}${suffix}`;
 }
 

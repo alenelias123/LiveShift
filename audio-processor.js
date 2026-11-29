@@ -1,6 +1,29 @@
 const PITCHES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const CHORD_QUALITIES = [
+  { name: "major", intervals: [0, 4, 7] },
+  { name: "minor", intervals: [0, 3, 7] },
+  { name: "diminished", intervals: [0, 3, 6] },
+  { name: "augmented", intervals: [0, 4, 8] },
+  { name: "sus2", intervals: [0, 2, 7] },
+  { name: "sus4", intervals: [0, 5, 7] },
+  { name: "power", intervals: [0, 7] },
+  { name: "sixth", intervals: [0, 4, 7, 9] },
+  { name: "minor-sixth", intervals: [0, 3, 7, 9] },
+  { name: "dominant-seventh", intervals: [0, 4, 7, 10] },
+  { name: "major-seventh", intervals: [0, 4, 7, 11] },
+  { name: "minor-seventh", intervals: [0, 3, 7, 10] },
+  { name: "diminished-seventh", intervals: [0, 3, 6, 9] },
+  { name: "half-diminished-seventh", intervals: [0, 3, 6, 10] },
+  { name: "minor-major-seventh", intervals: [0, 3, 7, 11] },
+  { name: "seventh-flat-five", intervals: [0, 4, 6, 10] },
+  { name: "seventh-sharp-five", intervals: [0, 4, 8, 10] },
+  { name: "add9", intervals: [0, 2, 4, 7] },
+  { name: "dominant-ninth", intervals: [0, 2, 4, 7, 10] },
+  { name: "major-ninth", intervals: [0, 2, 4, 7, 11] },
+  { name: "minor-ninth", intervals: [0, 2, 3, 7, 10] }
+];
 
 class LiveKeyShift extends AudioWorkletProcessor {
   constructor() {
@@ -76,6 +99,7 @@ class LiveKeyShift extends AudioWorkletProcessor {
 function estimateKey(samples, rate) {
   const size = 8192;
   const chroma = new Float64Array(12);
+  const bassChroma = new Float64Array(12);
   let frames = 0;
   const availableFrames = Math.floor((samples.length - size) / 4096) + 1;
   const frameCount = Math.min(4, availableFrames);
@@ -98,7 +122,10 @@ function estimateKey(samples, rate) {
       const midi = Math.round(69 + 12 * Math.log2(frequency / 440));
       const cents = Math.abs(69 + 12 * Math.log2(frequency / 440) - midi);
       if (midi >= 36 && midi <= 84 && cents < 0.45) {
-        chroma[((midi % 12) + 12) % 12] += Math.hypot(real[bin], imag[bin]);
+        const pitch = ((midi % 12) + 12) % 12;
+        const magnitude = Math.hypot(real[bin], imag[bin]);
+        chroma[pitch] += magnitude;
+        if (midi <= 60) bassChroma[pitch] += magnitude;
       }
     }
     frames++;
@@ -114,7 +141,7 @@ function estimateKey(samples, rate) {
     score /= Math.sqrt(norm);
     if (score > best.score) best = { score, root, minor };
   }
-  const chord = estimateChord(centered);
+  const chord = estimateChord(chroma, bassChroma);
   return {
     key: `${PITCHES[best.root]} ${best.minor ? "minor" : "major"}`,
     root: best.root,
@@ -122,20 +149,31 @@ function estimateKey(samples, rate) {
   };
 }
 
-function estimateChord(chroma) {
-  const qualities = [
-    { name: "major", intervals: [0, 4, 7] },
-    { name: "minor", intervals: [0, 3, 7] },
-    { name: "diminished", intervals: [0, 3, 6] }
-  ];
-  let best = { score: -Infinity, root: 0, quality: "major" };
+function estimateChord(chroma, bassChroma = new Float64Array(12)) {
+  const mean = chroma.reduce((sum, value) => sum + value, 0) / chroma.length;
+  const cleaned = chroma.map(value => Math.max(0, value - mean * 0.35));
+  const total = cleaned.reduce((sum, value) => sum + value, 0);
+  if (!total) return { root: 0, quality: "major" };
+  const normalized = cleaned.map(value => value / total);
+  const bassMean = bassChroma.reduce((sum, value) => sum + value, 0) / bassChroma.length;
+  const cleanedBass = bassChroma.map(value => Math.max(0, value - bassMean * 0.35));
+  const bassTotal = cleanedBass.reduce((sum, value) => sum + value, 0);
+  const normalizedBass = bassTotal ? cleanedBass.map(value => value / bassTotal) : cleanedBass;
+  let best = { score: -Infinity, root: 0, quality: CHORD_QUALITIES[0].name };
   for (let root = 0; root < 12; root++) {
-    for (const quality of qualities) {
-      let score = 0;
-      for (let i = 0; i < 12; i++) {
-        const isChordTone = quality.intervals.includes((i - root + 12) % 12);
-        score += chroma[i] * (isChordTone ? 1 : -0.25);
+    for (const quality of CHORD_QUALITIES) {
+      let chordEnergy = 0;
+      let outsideEnergy = 0;
+      for (let pitch = 0; pitch < 12; pitch++) {
+        const interval = (pitch - root + 12) % 12;
+        if (quality.intervals.includes(interval)) chordEnergy += normalized[pitch];
+        else outsideEnergy += normalized[pitch];
       }
+      const toneCount = quality.intervals.length;
+      const score = chordEnergy - outsideEnergy * 0.25
+        - Math.max(0, toneCount - 3) * 0.08
+        + chordEnergy / toneCount * 0.1
+        + normalizedBass[root] * 0.2;
       if (score > best.score) best = { score, root, quality: quality.name };
     }
   }
