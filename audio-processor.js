@@ -7,7 +7,7 @@ class LiveKeyShift extends AudioWorkletProcessor {
     super();
     this.semitones = 0;
     this.bufferSize = 32768;
-    this.ring = new Float32Array(this.bufferSize);
+    this.rings = [new Float32Array(this.bufferSize), new Float32Array(this.bufferSize)];
     this.write = 0;
     this.phase = 0;
     this.samples = new Float32Array(0);
@@ -19,23 +19,32 @@ class LiveKeyShift extends AudioWorkletProcessor {
     const input = inputs[0];
     const output = outputs[0];
     if (!input?.length || !output?.length) return true;
-    const mono = input.length > 1 ? input[0].map((v, i) => (v + input[1][i]) * 0.5) : input[0];
+    const mono = input.length > 1
+      ? input[0].map((value, i) => (value + input[1][i]) * 0.5)
+      : input[0];
     this.collect(mono);
     const ratio = 2 ** (this.semitones / 12);
     const delay = 2048;
     const span = 4096;
     for (let i = 0; i < output[0].length; i++) {
       const writeIndex = this.write;
-      this.ring[writeIndex] = mono[i] ?? 0;
       const p = this.phase;
       const aDelay = delay + p * span;
       const bDelay = delay + ((p + 0.5) % 1) * span;
-      const a = this.read(writeIndex, aDelay);
-      const b = this.read(writeIndex, bDelay);
       const wa = 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
       const wb = 1 - wa;
-      const shifted = ratio === 1 ? (mono[i] ?? 0) : a * wa + b * wb;
-      for (let channel = 0; channel < output.length; channel++) output[channel][i] = shifted;
+      for (let channel = 0; channel < output.length; channel++) {
+        const sourceChannel = input[Math.min(channel, input.length - 1)];
+        const ring = this.rings[channel] ?? this.rings[0];
+        ring[writeIndex] = sourceChannel[i] ?? 0;
+        if (ratio === 1) {
+          output[channel][i] = sourceChannel[i] ?? 0;
+        } else {
+          const a = this.read(ring, writeIndex, aDelay);
+          const b = this.read(ring, writeIndex, bDelay);
+          output[channel][i] = a * wa + b * wb;
+        }
+      }
       this.write = (writeIndex + 1) % this.bufferSize;
       this.phase = (p + (1 - ratio) / span) % 1;
       if (this.phase < 0) this.phase += 1;
@@ -43,12 +52,12 @@ class LiveKeyShift extends AudioWorkletProcessor {
     return true;
   }
 
-  read(writeIndex, delay) {
+  read(ring, writeIndex, delay) {
     const position = (writeIndex - delay + this.bufferSize) % this.bufferSize;
     const lo = Math.floor(position);
     const hi = (lo + 1) % this.bufferSize;
     const frac = position - lo;
-    return this.ring[lo] * (1 - frac) + this.ring[hi] * frac;
+    return ring[lo] * (1 - frac) + ring[hi] * frac;
   }
 
   collect(frame) {
