@@ -25,11 +25,12 @@ input { width: 100%; accent-color: #9d82ff; }
 .white-key.selected-target { background: #cfc2ff; }
 .black-key.selected-target { background: #8b72de; color: white; }
 .target-hint { min-height: 16px; margin: 6px 0 0; }
-.chord-card { margin-top: 15px; padding: 12px; border: 1px solid #2e3244; border-radius: 10px; background: #191c28; }
+.chord-card { margin-top: 12px; padding: 12px; border: 1px solid #2e3244; border-radius: 10px; background: #191c28; }
 .chord-card > strong { display: block; margin-bottom: 7px; }
 .chord-card div { display: flex; justify-content: space-between; padding-top: 4px; font-size: 12px; }
 .chord-card span { color: #a5a8b7; }
 .chord-card b { font-weight: 600; }
+.chord-card .transposed-row b { color: #c5b7ff; font-size: 15px; }
 button { width: 100%; border: 0; border-radius: 9px; background: #9c7bff; color: #11101a; font-size: 14px; font-weight: 700; padding: 11px; margin-top: 18px; cursor: pointer; }
 button.active { background: #ff8791; }
 #error { color: #ff9aa3; min-height: 18px; font-size: 12px; }
